@@ -1,0 +1,26 @@
+name: Verify published Windows download
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/public.yml'
+permissions:
+  contents: read
+jobs:
+  website:
+    runs-on: windows-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify published SHA-256 and test installation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $name = 'CHRONOS-0.1.0-x64-setup.exe'
+          $sha = '242dc6a8c5cdd1eed841af551f0fad82a92aafdfe2cd3fb315be14f2ab42afa4'
+          Invoke-WebRequest "https://chronos-raft-lab.divinejelly32768.chatgpt.site/$name" -OutFile "infrastructure/$name"
+          if ((Get-FileHash "infrastructure/$name").Hash -ne $sha) { throw 'Unexpected installer digest' }
+          Write-Output "Matched SHA-256 $sha"
+          ./infrastructure/smoke.ps1
