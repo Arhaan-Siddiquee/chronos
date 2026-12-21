@@ -1,6 +1,7 @@
 pub mod config;
 pub mod net;
 pub mod raft;
+pub mod sdk;
 pub mod verify;
 use config::*;
 use net::*;

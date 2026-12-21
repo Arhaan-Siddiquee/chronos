@@ -1,0 +1,61 @@
+name: Engine and web verification
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/quality.yml'
+      - 'crates/**'
+      - 'tests/**'
+      - 'apps/api/**'
+      - 'apps/web/**'
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      db:
+        image: postgres:17
+        env:
+          POSTGRES_DB: chronos_test
+          POSTGRES_PASSWORD: isolated_test_database
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate dependencies
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          npm ci --no-audit --no-fund
+          npm audit --omit=dev --audit-level=high
+          npx tsc --noEmit --target es2022 --module esnext --moduleResolution bundler --jsx react-jsx --lib dom,dom.iterable,es2022 --skipLibCheck --allowJs apps/web/app.tsx apps/web/worker.ts
+      - name: Test Rust, WebAssembly and local processes
+        run: |
+          cargo test --locked --release -p chronos-engine
+          cargo run --locked --release -p chronos-engine --example ledger
+          cargo build --locked --release -p chronos
+          npm run build
+          npm test
+      - name: Check PostgreSQL authorization and persistence
+        env:
+          DATABASE_URL: postgres://postgres:isolated_test_database@localhost:5432/chronos_test
+        run: |
+          cargo build --locked -p chronos-api
+          python3 tests/api.py
+      - name: Browser journeys
+        env:
+          SITE_URL: http://localhost:4100/
+        run: |
+          npx playwright install --with-deps chromium
+          python3 -m http.server 4100 --bind 127.0.0.1 --directory dist &
+          node tests/browser.mjs
+
