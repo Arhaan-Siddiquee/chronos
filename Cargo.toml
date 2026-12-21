@@ -1,0 +1,13 @@
+[workspace]
+members=["crates/engine","crates/cli","apps/api"]
+exclude=["apps/desktop"]
+resolver="2"
+[workspace.package]
+edition="2021"
+version="0.1.0"
+license="MIT"
+[profile.release]
+opt-level=2
+strip=true
+[profile.dev]
+debug=0
