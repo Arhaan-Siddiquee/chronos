@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: chronos-raft-api
+    runtime: rust
+    plan: free
+    region: singapore
+    buildCommand: cargo build --locked --release -p chronos-api
+    startCommand: ./target/release/chronos-api
+    autoDeployTrigger: off
+    healthCheckPath: /healthz
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: RUST_VERSION
+        value: 1.100.1

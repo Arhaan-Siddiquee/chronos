@@ -1,0 +1,14 @@
+BEGIN;
+CREATE TABLE IF NOT EXISTS users(id bigserial PRIMARY KEY,email text UNIQUE NOT NULL,password text NOT NULL,recovery text UNIQUE NOT NULL,admin boolean NOT NULL DEFAULT false,created timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS sessions(token text PRIMARY KEY,owner bigint REFERENCES users ON DELETE CASCADE NOT NULL,expires timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS session_exp ON sessions(expires);
+CREATE TABLE IF NOT EXISTS projects(id bigserial PRIMARY KEY,owner bigint NOT NULL REFERENCES users ON DELETE CASCADE,name text NOT NULL,config jsonb NOT NULL,engine text NOT NULL,progress integer NOT NULL,updated timestamptz DEFAULT now(), UNIQUE(owner,name));
+CREATE INDEX IF NOT EXISTS project_user ON projects(owner,updated DESC);
+CREATE TABLE IF NOT EXISTS transfers(token text PRIMARY KEY,owner bigint REFERENCES users ON DELETE CASCADE NOT NULL,project jsonb NOT NULL,expires timestamptz NOT NULL);
+CREATE INDEX IF NOT EXISTS transfer_exp ON transfers(expires);
+CREATE TABLE IF NOT EXISTS jobs(id bigserial PRIMARY KEY,owner bigint REFERENCES users ON DELETE CASCADE NOT NULL,config jsonb NOT NULL,total integer NOT NULL,done integer DEFAULT 0,status text DEFAULT 'queued',lease timestamptz,created timestamptz DEFAULT now());
+CREATE INDEX IF NOT EXISTS job_ready ON jobs(status,lease);
+CREATE TABLE IF NOT EXISTS runs(job bigint REFERENCES jobs ON DELETE CASCADE NOT NULL,ordinal integer NOT NULL,seed bigint NOT NULL,events integer NOT NULL,summary jsonb NOT NULL,archive bytea NOT NULL,created timestamptz DEFAULT now(),PRIMARY KEY(job,ordinal));
+CREATE TABLE IF NOT EXISTS audit(id bigserial PRIMARY KEY,owner bigint REFERENCES users ON DELETE CASCADE,action text,created timestamptz DEFAULT now());
+CREATE INDEX IF NOT EXISTS audit_owner ON audit(owner,created);
+COMMIT;
