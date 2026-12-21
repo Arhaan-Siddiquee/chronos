@@ -1,0 +1,82 @@
+name: Windows x64 release
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/windows.yml'
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Prepare tools
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          npm ci --no-audit --no-fund
+      - name: Test and build
+        run: |
+          cargo test --locked --release -p chronos-engine
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release -p chronos
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          cargo build --locked --release --manifest-path apps/desktop/Cargo.toml
+      - name: Package and verify installation
+        run: |
+          New-Item -Type Directory -Force infrastructure/package
+          Copy-Item target/release/chronos.exe infrastructure/package/
+          Copy-Item apps/desktop/target/release/chronos-desktop.exe infrastructure/package/
+          if (!(Test-Path 'C:/Program Files (x86)/NSIS/makensis.exe')) {choco install nsis -y --no-progress}
+          & 'C:/Program Files (x86)/NSIS/makensis.exe' infrastructure/windows.nsi
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          ./infrastructure/smoke.ps1
+      - name: MSI
+        working-directory: apps/desktop
+        run: |
+          Copy-Item ../../target/release/chronos.exe chronos-cli.exe
+          $config = @{bundle=@{resources=@("chronos-cli.exe")}} | ConvertTo-Json -Depth 5
+          $config | Set-Content "msi.json"
+          ../../node_modules/.bin/tauri.cmd bundle --bundles msi --config msi.json
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+          Copy-Item target/release/bundle/msi/*.msi ../../infrastructure/
+      - name: Checksums
+        run: |
+          Get-ChildItem infrastructure/*.exe,infrastructure/*.msi | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content infrastructure/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-preview
+          retention-days: 1
+          path: |
+            infrastructure/*.exe
+            infrastructure/*.msi
+            infrastructure/SHA256SUMS.txt
+  release:
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-preview
+      - name: Publish versioned private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create v0.1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CHRONOS 0.1.0" --prerelease --notes "Unsigned Windows x64 preview. Requires WebView2. NSIS installation and launch smoke-tested on a Windows runner. Checks are bounded. Cloud persistence requires Neon." *.exe *.msi SHA256SUMS.txt
+

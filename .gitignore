@@ -7,3 +7,10 @@ dist/
 *.pem
 *.key
 apps/desktop/gen/
+apps/desktop/icons/*
+!apps/desktop/icons/icon.png
+!apps/desktop/icons/icon.ico
+/infrastructure/package/
+/infrastructure/*.exe
+/infrastructure/*.msi
+/apps/desktop/chronos-cli.exe

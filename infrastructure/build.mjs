@@ -1,0 +1,45 @@
+import { build } from "esbuild";
+import { mkdirSync, copyFileSync, rmSync, existsSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+if (!process.argv.includes("--ui"))
+  execFileSync(
+    "cargo",
+    [
+      "build",
+      "--locked",
+      "-p",
+      "chronos-engine",
+      "--target",
+      "wasm32-unknown-unknown",
+      "--release",
+    ],
+    { stdio: "inherit" },
+  );
+rmSync("dist", { recursive: true, force: true });
+mkdirSync("dist");
+for (let file of ["index.html", "mark.svg"])
+  copyFileSync("apps/web/" + file, "dist/" + file);
+for (let [name, folder] of [
+  ["Inter", "@fontsource-variable/inter"],
+  ["Grotesk", "@fontsource-variable/space-grotesk"],
+  ["Mono", "@fontsource/ibm-plex-mono"],
+]) {
+  let path = "node_modules/" + folder + "/LICENSE";
+  if (existsSync(path)) copyFileSync(path, "dist/" + name + "-LICENSE.txt");
+}
+copyFileSync(
+  "target/wasm32-unknown-unknown/release/chronos_engine.wasm",
+  "dist/engine.wasm",
+);
+await build({
+  entryPoints: ["apps/web/app.tsx", "apps/web/worker.ts"],
+  outdir: "dist",
+  bundle: true,
+  minify: true,
+  format: "esm",
+  target: "es2022",
+  loader: { ".woff2": "file" },
+  assetNames: "fonts/[name]",
+  jsx: "automatic",
+  define: { "process.env.NODE_ENV": '"production"' },
+});
