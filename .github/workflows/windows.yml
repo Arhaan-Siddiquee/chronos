@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/windows.yml'
+      - 'infrastructure/smoke.ps1'
 permissions:
   contents: read
 jobs:
@@ -77,6 +78,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          sed -i 's/\r$//' SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           gh release create v0.1.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CHRONOS 0.1.0" --prerelease --notes "Unsigned Windows x64 preview. Requires WebView2. NSIS installation and launch smoke-tested on a Windows runner. Checks are bounded. Cloud persistence requires Neon." *.exe *.msi SHA256SUMS.txt
 

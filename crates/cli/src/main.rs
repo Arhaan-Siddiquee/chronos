@@ -28,7 +28,11 @@ fn worker(dir: PathBuf, id: usize) -> Result<(), Box<dyn std::error::Error>> {
             n.disk = serde_json::from_str(record)?;
         }
     }
-    let mut wal = OpenOptions::new().create(true).append(true).open(path)?;
+    let mut wal = OpenOptions::new()
+        .create(true)
+        .write(true)
+        .append(true)
+        .open(path)?;
     for line in input {
         let (at, timeout, from, m): (u64, u64, usize, Msg) = serde_json::from_str(&line?)?;
         let before = n.disk.clone();
@@ -40,8 +44,11 @@ fn worker(dir: PathBuf, id: usize) -> Result<(), Box<dyn std::error::Error>> {
             if before.base.index != n.disk.base.index {
                 let snapshot = dir.join(format!("node-{id}.snap"));
                 let tmp = snapshot.with_extension("tmp");
-                fs::write(&tmp, &b)?;
-                fs::File::open(&tmp)?.sync_all()?;
+                {
+                    let mut handle = fs::File::create(&tmp)?;
+                    handle.write_all(b.as_bytes())?;
+                    handle.sync_all()?;
+                }
                 fs::rename(tmp, snapshot)?;
             }
         }
@@ -78,7 +85,13 @@ impl Adapter for Children {
                 return Ok(n.handle(c, at, timeout, from, m));
             }
             if !self.nodes.contains_key(&id) {
-                let mut p = Command::new(std::env::current_exe()?)
+                let mut command = Command::new(std::env::current_exe()?);
+                #[cfg(windows)]
+                {
+                    use std::os::windows::process::CommandExt;
+                    command.creation_flags(0x08000000);
+                }
+                let mut p = command
                     .arg("_worker")
                     .arg(&self.dir)
                     .arg(id.to_string())
