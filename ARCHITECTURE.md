@@ -1,2 +1,21 @@
-# System boundaries
-The deterministic engine accepts declarative JSON. Platform services own authentication, persistence and wall time. The local desktop independently owns local data.
+# Architecture
+
+## Execution
+
+The same [Rust engine](crates/engine/src/lib.rs) runs in a browser worker, the Axum service and Tauri. The static build captures the leader crash trace for anonymous playback. The public page plays that trace without starting the interactive lab. The web gateway verifies the session before mounting the workspace. The service independently checks authorization on every protected request. Desktop local execution has no cloud dependency.
+
+Each simulation owns a virtual clock, a seeded xorshift generator, ordered maps and a priority queue keyed by time and a unique sequence. Ordering is stable for ties. Node transitions emit effects. The scheduler handles network delivery, directional partitions, loss, duplication, delay, bandwidth and timers. Independent simulations may run concurrently. A host timeout or resource limit can truncate a trace.
+
+[Raft](crates/engine/src/raft.rs) tracks terms, votes, append operations, quorum commit, snapshots and request deduplication for a static set of replicas. The in-memory adapter models stable media. The [process adapter](crates/cli/src/main.rs) uses child processes, pipes, checksummed disk records and snapshots. The parent controls delivery even when real processes run. Worker restart reconstructs the last valid journal state.
+
+## Verification and replay
+
+The [checker](crates/engine/src/verify.rs) compares committed entries and state fingerprints at matching indices, tracks leaders by term and checks retries. A separate sequential model searches legal per-key orders with at most 48 operations per key and 50,000 search states. Check pending operations and incomplete or inconclusive outcomes separately. Convergence depends on a quiet recovery interval. Several findings can originate from one faulty transaction.
+
+Events include logical clocks, parent and previous-receiver edges, messages and changed replica views. The browser reconstructs historical views from checkpoints every 128 events. Portable projects retain inputs, engine, cursor, bookmarks and optional results. The UI regenerates traces. The trusted SDK checkpoint also contains the scheduler queue. Reduction tries deleting scheduled actions and reruns to retain the failure signature within a finite search budget.
+
+## Storage and isolation
+
+The simulated store and platform database have separate roles. PostgreSQL stores accounts, hashed tokens, project JSON, leases, compressed campaign reports, summaries and audit history. Queries scope records by authenticated owner. Argon2 handles passwords. The API issues opaque session credentials for up to 24 hours and stores digests. Job workers claim work with row locks and a 30-second lease. The report insert and checkpoint increment commit together. An expired lease can be reclaimed on a subsequent queue wake.
+
+Browser IndexedDB is scoped by site and account. This is local storage accessible to the device owner. Desktop uses SQLite in WAL mode and keeps local process journals separately. Synchronization is explicit. No remote code execution, secret-bearing frontend configuration or background desktop service is required.
