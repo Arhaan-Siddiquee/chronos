@@ -1,3 +1,8 @@
+import {
+  ZipWriter,
+  Uint8ArrayWriter,
+  TextReader,
+} from "@zip.js/zip.js/index-native.js";
 import { loadEngine } from "../apps/web/engine.mjs";
 import { readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
@@ -72,4 +77,29 @@ await build({
     ),
     "process.env.NODE_ENV": '"production"',
   },
+});
+
+const zip = new ZipWriter(new Uint8ArrayWriter(), { useWebWorkers: false });
+for (const file of [
+  "checkout.ts",
+  "checkout.test.ts",
+  "money.ts",
+  "package.json",
+]) {
+  await zip.add(
+    "checkout/" + file,
+    new TextReader(readFileSync("examples/checkout/" + file, "utf8")),
+  );
+}
+writeFileSync("dist/checkout.zip", await zip.close());
+await build({
+  entryPoints: ["apps/web/repository-worker.mjs"],
+  bundle: true,
+  outdir: "dist",
+  format: "esm",
+  target: "es2022",
+  minify: true,
+  external: ["fs"],
+  platform: "browser",
+  define: { "process.env.NODE_ENV": '"production"' },
 });

@@ -8,9 +8,19 @@ In **Playground**, Space toggles playback, arrow keys move a single event, B boo
 
 **Builder** supports visual and JSON edits. **Inject fault** and **Transaction** branch from the selected time by replaying modified inputs. Compare aligns traces by virtual time. Save the original before changing the schedule if you need both versions later.
 
-## Import and share
+## Test a source project
 
-Choose **Projects → Import** or drop a file on the signed-in page. The maximum file size is 16 MiB. The executable configuration must fit the 1 MiB local input envelope. Use synthetic data. Files can contain private keys in the simulated store, transaction values and full traces. Review them before sharing.
+1. Sign in and open **Test code** or **Projects → Import project**. For a public GitHub repository, enter its root URL and optionally a branch or commit. CHRONOS resolves the revision before it downloads files. GitHub rate limits can apply. For private repositories choose **Folder** or **ZIP archive**. Keep the directory structure intact. **Files** works for a selection in one directory.
+2. Inspect **Overview** for skipped files, parser findings and unresolved relative imports. Select a finding to preview source. JavaScript, TypeScript, Python, Java, Rust, HTML, CSS, JSON, YAML and TOML get syntax checks. Relative import checks cover JS and TS. Confirm parser warnings with the project's own compiler.
+3. Choose **Run tests** for synchronous JS and TS cases like `tests/cart.test.ts`. The browser runs a QuickJS VM with local modules and a small subset of test, describe, it, assert and expect. It does not install packages or execute package scripts. Async code, third-party dependencies, native processes and DOM, network or database access require your own toolchain. Run the full native suite before shipping.
+4. For an operation that should tolerate retries, select **Retry check**. Choose the module and exported function, supply the initial state and request as JSON, then run it. The function must synchronously return the next state. CHRONOS compares the first and second states for this input. Try **Example ZIP** and compare `charge` with `chargeOnce`.
+5. Use **Report** to download results. Reports include paths, test output and retry results that may contain private data. Review before sharing. New import, leaving the workspace and reloading discard the source.
+
+Remove secrets and generated folders. Local source checks stay in the browser. GitHub imports read public files directly from GitHub. Limits are 32 MiB per archive, 10,000 entries, 1 MiB per checked file, 16 MiB of source, 180 supported GitHub files or 1,500 local files. Split larger projects by package. The web runner supports up to 40 test files per run. Desktop v0.1.0 supports the Raft workflow only.
+
+## Import and share a Raft scenario
+
+Choose **Projects → Open scenario** or drop a file on the signed-in page. The maximum file size is 16 MiB. The executable configuration must fit the 1 MiB local input envelope. Use synthetic data. Files can contain private keys in the simulated store, transaction values and full traces. Review them before sharing.
 
 A minimal scenario for the built-in store follows.
 

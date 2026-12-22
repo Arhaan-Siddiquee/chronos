@@ -31,8 +31,25 @@ try {
       "449",
     );
     await link("Projects").click();
+    await button("Import project").click();
+    await button("ZIP archive").click();
+    await tab.getByLabel("Project source").setInputFiles("dist/checkout.zip");
+    await button("Run tests").click();
+    await tab.getByText(/2 passed · 1 failed/).waitFor();
+    await button("Retry check").click();
+    await button("Run retry check").click();
+    await tab.getByText(/FAIL · State changed/).waitFor();
+    await tab.getByLabel("Export name").fill("chargeOnce");
+    await button("Run retry check").click();
+    await tab.getByText(/PASS · State was unchanged/).waitFor();
+    await button("New import").click();
+    await button("Folder").click();
+    await tab.getByLabel("Project source").setInputFiles("examples/checkout");
+    await button("Run tests").click();
+    await tab.getByText(/2 passed · 1 failed/).waitFor();
+    await link("Projects").click();
     await tab
-      .locator('input[type="file"]')
+      .getByLabel("Scenario file")
       .setInputFiles("examples/duplicate-debit.chronos");
     await tab.getByRole("spinbutton", { name: "Go to event" }).waitFor();
     assert.equal(

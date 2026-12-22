@@ -1,11 +1,18 @@
 """Read-only release verification. Does not require a production credential."""
+import io, zipfile
 import urllib.request as http, urllib.error, json, hashlib, pathlib
 site = 'https://chronos-raft-lab.onrender.com'
 api = 'https://chronos-raft-api.onrender.com'
 def get(path):
     return http.urlopen(site+'/'+path,timeout=40).read()
 assert b'CHRONOS' in get('')
-assert b'Checking session' in get('app.js')
+app=get('app.js')
+assert b'Checking session' in app and b'Import project' in app
+assert len(get('repository-worker.js')) > 100000
+with zipfile.ZipFile(io.BytesIO(get('checkout.zip'))) as archive:
+    assert len(archive.namelist())==4
+    for path in archive.namelist():
+        assert archive.read(path)==pathlib.Path('examples',path).read_bytes()
 assert len(json.loads(get('preview.json'))['events'])==450
 assert get('CHRONOS-Quickstart.pdf')==pathlib.Path('docs/CHRONOS-Quickstart.pdf').read_bytes()
 config=json.loads(get('duplicate-debit.chronos'))['config']

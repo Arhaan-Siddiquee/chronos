@@ -80,6 +80,7 @@ import {
   faults,
 } from "./runtime";
 import { Network } from "./network";
+import { Repository } from "./Repository";
 import "./style.css";
 
 const go = (page: string) => (location.hash = page);
@@ -101,6 +102,7 @@ const names: any = {
 const repo = "https://github.com/Arhaan-Siddiquee/chronos";
 const tabs: any[] = [
   ["projects", "Projects", FolderOpen],
+  ...(!native ? [["import", "Test code", Code2]] : []),
   ["lab", "Playground", NetIcon],
   ["builder", "Builder", Workflow],
   ["campaigns", "Campaigns", FlaskConical],
@@ -164,6 +166,7 @@ function App() {
     [busy, wait] = use(""),
     [notice, say] = use(""),
     [projects, library] = use<any[]>([]),
+    [drop, setDrop] = use<File[]>([]),
     [target, mode] = use("local"),
     [campaign, update] = use<any>(),
     [hist, history] = use<any[]>([]),
@@ -308,6 +311,19 @@ function App() {
     if (!f) return;
     if (f.size > 16777216) throw Error("File too large. Limit is 16 MiB.");
     open(project(await f.text()));
+  }
+  function receive(files: File[]) {
+    if (!files.length) return;
+    if (
+      files.length === 1 &&
+      /\.(?:chronos|json)$/i.test(files[0].name) &&
+      route !== "import"
+    )
+      safe(() => upload(files[0]));
+    else {
+      setDrop(files);
+      go("import");
+    }
   }
   function importFile() {
     if (native)
@@ -511,7 +527,7 @@ function App() {
     }
   }
   const props: any = {
-    route,
+    route: route,
     run,
     cfg,
     r,
@@ -595,13 +611,14 @@ function App() {
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
-        if (!native) safe(() => upload(e.dataTransfer.files[0]));
+        if (!native) receive(Array.from(e.dataTransfer.files));
       }}
     >
       <input
         hidden
         type="file"
         ref={input}
+        aria-label="Scenario file"
         accept=".chronos,.json"
         onChange={(e) => {
           safe(() => upload(e.target.files?.[0]));
@@ -632,33 +649,44 @@ function App() {
             <Brand />
             <span className="crumb">/</span>
             <a href="#projects" className="ellipsis">
-              {run?.name || "Workspace"}
+              {route === "import" ? "Experiments" : run?.name || "Workspace"}
             </a>
             <div className="spacer" />
             <div className="actions">
-              <select
-                aria-label="Execution environment"
-                value={target}
-                onChange={(e) => mode(e.target.value)}
-              >
-                <option value="local">
-                  {native ? "Native Rust" : "Browser · WASM"}
-                </option>
-                <option value="cloud">Cloud · Render</option>
-                {native && <option value="processes">Local processes</option>}
-              </select>
-              {themeButton()}
-              <Btn icon={Save} onClick={() => modal("save")}>
-                Save
-              </Btn>
-              <Btn
-                className="primary"
-                icon={Play}
-                disabled={!run || !!busy}
-                onClick={() => launch(run, target, { play: true, page: "lab" })}
-              >
-                Run
-              </Btn>
+              {route === "import" ? (
+                themeButton()
+              ) : (
+                <>
+                  {" "}
+                  <select
+                    aria-label="Execution environment"
+                    value={target}
+                    onChange={(e) => mode(e.target.value)}
+                  >
+                    <option value="local">
+                      {native ? "Native Rust" : "Browser · WASM"}
+                    </option>
+                    <option value="cloud">Cloud · Render</option>
+                    {native && (
+                      <option value="processes">Local processes</option>
+                    )}
+                  </select>
+                  {themeButton()}
+                  <Btn icon={Save} onClick={() => modal("save")}>
+                    Save
+                  </Btn>
+                  <Btn
+                    className="primary"
+                    icon={Play}
+                    disabled={!run || !!busy}
+                    onClick={() =>
+                      launch(run, target, { play: true, page: "lab" })
+                    }
+                  >
+                    Run
+                  </Btn>
+                </>
+              )}
             </div>
           </div>
           <div className="shell">
@@ -676,7 +704,17 @@ function App() {
               ))}
             </aside>
             <main className={route === "lab" ? "lab" : "sheet"}>
-              {!run ? (
+              {!native && (
+                <div hidden={route !== "import"}>
+                  <Repository
+                    open={open}
+                    drop={drop}
+                    consume={() => setDrop([])}
+                    importFile={importFile}
+                  />
+                </div>
+              )}
+              {route === "import" && !native ? null : !run ? (
                 <p>Loading Rust engine…</p>
               ) : route === "lab" ? (
                 <Lab {...props} />
@@ -1628,8 +1666,13 @@ function Projects({
         label={native ? "SQLite · this device" : "Local workspace"}
         right={
           <>
+            {!native && (
+              <Btn icon={Code2} onClick={() => go("import")}>
+                Import project
+              </Btn>
+            )}
             <Btn icon={Upload} onClick={importFile}>
-              Import
+              Open scenario
             </Btn>
             <Btn icon={Plus} className="primary" onClick={() => go("builder")}>
               Build experiment
@@ -2948,8 +2991,23 @@ function Account({ session, login, trace, safe, open, notify }: any) {
 
 const guide = [
   [
-    "What can I upload?",
-    "Use Projects → Import or drop a .chronos file or JSON into the signed-in workspace. The file describes replicas, a seed, starting balances and timed operations. Import runs a local replay. Select Cloud · Render and Run to send only the configuration to the API. Source archives, GitHub URLs, credentials and executables are unsupported. Use synthetic data.",
+    "How do I test a whole project?",
+    "Sign in and choose Projects → Import project. Paste a public GitHub repository URL and an optional branch or commit. For a private project, use ZIP archive or Folder to preserve nested paths. Files selects multiple files in one directory. Remove secrets first. Source stays in browser memory and is discarded when you start a new import, leave the workspace or refresh.",
+    -1,
+  ],
+  [
+    "What runs on the imported code?",
+    "CHRONOS checks syntax in JS, TS, Python, Rust, Java, CSS, HTML, JSON, TOML and YAML, then resolves relative JS and TS imports. Run tests uses a separate QuickJS VM with synchronous test, describe, it, expect and basic assert support. Name suites like cart.test.ts or cart.spec.js. Async tests, external packages, browsers, databases and full application builds need the original toolchain. Report exports paths, findings and test output. Review it before sharing.",
+    -1,
+  ],
+  [
+    "Can I check a retry without a test file?",
+    "Choose Retry check and select a JS or TS module. Enter an exported function taking (state, request) and returning the next JSON state. The runner delivers the request twice and compares the two results. Try the example ZIP with charge, then chargeOnce. The first function leaves 80 after retry. The corrected one keeps 90. This check covers only the selected input.",
+    -1,
+  ],
+  [
+    "How do I open a Raft scenario?",
+    "Use Projects → Open scenario or drop a .chronos file or JSON into the signed-in workspace. The file describes replicas, a seed, starting balances and timed operations. Import runs a local replay. Select Cloud · Render and Run to send only the configuration to the API. For a source tree, use Import project in the web app. Use synthetic data.",
     2,
   ],
   [
@@ -2959,7 +3017,7 @@ const guide = [
   ],
   [
     "Test custom Rust logic",
-    "For code you own, adapt a local Rust module to the Replica, StableStore and Transport traits. Implement an Invariant to check the rule that matters to your application. The ledger example runs with cargo run --release -p chronos-engine --example ledger. Repository access is required. The web lab executes the built-in Raft model only.",
+    "For code you own, adapt a local Rust module to the Replica, StableStore and Transport traits. Implement an Invariant to check the rule that matters to your application. The ledger example runs with cargo run --release -p chronos-engine --example ledger. Repository access is required. Rust execution requires the local toolchain.",
     2,
   ],
   [
@@ -3031,13 +3089,31 @@ function Docs({ demo, demos, locked = false }: any) {
           <details key={title} open={!!q || i === 0}>
             <summary>{title}</summary>
             <p>{body}</p>
-            <Btn
-              icon={Play}
-              disabled={!locked && !demos.length}
-              onClick={() => demo(i)}
-            >
-              {locked ? "Sign in to run" : "Run example"}
-            </Btn>
+            {i === -1 ? (
+              <div className="actions">
+                <a
+                  className="btn primary"
+                  href={native ? site + "/#import" : "#import"}
+                >
+                  Import project
+                </a>
+                <a
+                  className="btn"
+                  href={native ? site + "/checkout.zip" : "./checkout.zip"}
+                  download
+                >
+                  Example ZIP
+                </a>
+              </div>
+            ) : (
+              <Btn
+                icon={Play}
+                disabled={!locked && !demos.length}
+                onClick={() => demo(i)}
+              >
+                {locked ? "Sign in to run" : "Run example"}
+              </Btn>
+            )}
           </details>
         ))}
     </div>
@@ -3280,35 +3356,48 @@ function Landing({ enter }: any) {
           Test a project
         </Title>
         <p>
-          CHRONOS runs a model of a replicated key-value store. Import a JSON or
-          .chronos scenario describing your workload. For custom Rust code, use
-          the local SDK. The web lab cannot run a repository, ZIP or live
-          service.
+          Start with a public GitHub link, a ZIP, a folder or a selection of
+          files. CHRONOS follows local imports and runs supported JavaScript and
+          TypeScript tests in your browser. No .chronos file required.
         </p>
-        <Resources />
+        <div className="actions">
+          <a className="btn primary" href="#import">
+            Import project
+          </a>
+          <a className="btn" href="./checkout.zip" download>
+            Example ZIP
+          </a>
+        </div>
         <ol className="howto">
           <li>
-            <b>Import the example</b>
+            <b>Open the checkout project</b>
             <span>
-              Sign in, open Projects → Import and select the example file. It
-              replays in your browser.
+              Download the four-file ZIP. Sign in, choose ZIP archive and select
+              the file. Review the modules and their imports.
             </span>
           </li>
           <li>
-            <b>Inspect event 145</b>
+            <b>Find the failing test</b>
             <span>
-              Open Verification. At 761 ms, the faulty model applies debit T2 a
-              second time. Try Minimize failure.
+              Choose Run tests. Two tests pass. One exposes a double debit when
+              the same payment arrives twice.
             </span>
           </li>
           <li>
-            <b>Compare and adapt</b>
+            <b>Verify the fix</b>
             <span>
-              Select Compare corrected. In Builder, edit the balance, timing or
-              faults. Use Save → Export .chronos to share the test.
+              Open Retry check. Run charge, then chargeOnce. The corrected
+              function keeps the balance at 90 after the retry.
             </span>
           </li>
         </ol>
+        <h3>Explore a Raft replay</h3>
+        <p>
+          For a distributed simulation, select Projects → Open scenario and
+          choose the example below. Inspect event 145 in Verification, then
+          select Compare corrected.
+        </p>
+        <Resources />
       </section>
     </div>
   );
@@ -3494,6 +3583,7 @@ function Gateway() {
         <Brand />
         <div className={"links " + (menu ? "shown" : "")}>
           <a href="#docs">Documentation</a>
+          <a href="#import">Test code</a>
           <a href="#download">Desktop</a>
           <a href="./CHRONOS-Quickstart.pdf" target="_blank" rel="noreferrer">
             PDF guide <ArrowUpRight size={14} />
