@@ -8,7 +8,7 @@
 
 ## Current design limits
 
-- Static-membership Raft with numeric single-key transactions. The website does not execute uploaded programs, arbitrary repositories or external services. The SDK is a trusted local Rust interface.
+- Static-membership Raft with numeric single-key transactions. The browser can run supported synchronous JS and TS tests and retry checks in QuickJS. It cannot install project dependencies, boot servers or run arbitrary build pipelines. Use the project toolchain to verify unsupported suites. The SDK is a trusted local Rust interface.
 - Media faults operate on a logical disk model. A failed, full, reordered or torn write can fence a replica. Byte-level controller semantics and a production network database are outside this model.
 - The UI scrubs a recorded trace and regenerates alternate schedules. Portable replay saves a cursor and inputs. Trusted engine checkpoints include the queue. Cross-version queue migration and arbitrary mid-instruction continuation are unavailable.
 - The search, recovery and reduction checks have finite budgets. Reductions remove scheduled actions, with no global minimality claim. Dependency edges support investigation and do not prove causation. A linearizability result alone cannot rule out an internal safety violation.

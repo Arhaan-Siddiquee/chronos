@@ -8,6 +8,14 @@ Each simulation owns a virtual clock, a seeded xorshift generator, ordered maps 
 
 [Raft](crates/engine/src/raft.rs) tracks terms, votes, append operations, quorum commit, snapshots and request deduplication for a static set of replicas. The in-memory adapter models stable media. The [process adapter](crates/cli/src/main.rs) uses child processes, pipes, checksummed disk records and snapshots. The parent controls delivery even when real processes run. Worker restart reconstructs the last valid journal state.
 
+## Source projects in the web workspace
+
+The [importer](apps/web/source.mjs) reads local files and ZIP entries in a dedicated worker. GitHub imports resolve a public commit before retrieving its file tree and supported blobs directly from GitHub. The [checker](apps/web/checks.mjs) parses source and builds a graph of relative imports. The workspace keeps the source in worker memory. No server build or database upload follows an import.
+
+The [test runner](apps/web/isolated.mjs) transforms supported modules and loads each suite into a fresh QuickJS context with a 32 MiB runtime budget and an interrupt deadline. The guest receives local modules and a small test API. It has no host callbacks for browser storage, networking or the filesystem. Test output is untrusted and may contain sensitive data. A report can include paths, assertion messages and retry state. Inspect it before sharing.
+
+The retry check compares two successive states after submitting one request twice. It does not model distributed scheduling. A recognized Raft scenario in the tree can separately open in the simulator.
+
 ## Verification and replay
 
 The [checker](crates/engine/src/verify.rs) compares committed entries and state fingerprints at matching indices, tracks leaders by term and checks retries. A separate sequential model searches legal per-key orders with at most 48 operations per key and 50,000 search states. Check pending operations and incomplete or inconclusive outcomes separately. Convergence depends on a quiet recovery interval. Several findings can originate from one faulty transaction.

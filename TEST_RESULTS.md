@@ -1,5 +1,11 @@
 # Verification record
 
+## Source imports · 22 December 2026
+
+- Imported the full [CHRONOS source revision](https://github.com/Arhaan-Siddiquee/chronos/commit/85a48116dc107800e78f4582df714aea97bbe6f6) as a ZIP in Chromium at 1440 × 900 and 390 × 844. The downloaded reports showed 76 files, 55 checked, 19 other formats, 2 excluded and 19 resolved local imports. The parser reported zero findings. Four scripts needed Node or browser tooling and were marked unsupported. They were also exercised separately in their original environments.
+- Imported [is-number](https://github.com/jonschlinkert/is-number/tree/98e8ff1da1a89f93d1397a24d7413ed15421c139) from GitHub in Chromium. The isolated runner passed 111 cases. The public example checkout ZIP, folder and file selection each reproduced two passes and one deliberate failure. A repeated debit left 80 with charge and 90 with chargeOnce.
+- Local verification passed 22 Node tests, 8 Rust tests, the isolated PostgreSQL API checks and the desktop and mobile Chromium journeys. The two public sites served the same worker. Anonymous visits to Import project reached the sign-in page. Both public ZIP downloads reproduced the intended failing example.
+
 ## 22 December 2026
 
 [Production verification](https://github.com/Arhaan-Siddiquee/chronos/actions/runs/50981344358) checked the live Render revision, 450-event preview, PDF bytes, example, installer digest, health endpoint, allowed origin and HTTP 401 for anonymous run, stream, session and project requests. A separate execution of the same release check passed. A live Chrome check opened the guide and confirmed that Open lab and a direct Builder URL showed sign-in.
