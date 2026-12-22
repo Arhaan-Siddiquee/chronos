@@ -95,9 +95,24 @@ test("no host capabilities, silent async passes or arbitrary package imports", a
   const r = await runTests(data, inspect(data));
   assert.deepEqual(
     r.map((x) => x.status),
-    ["pass", "unsupported", "error"],
+    ["pass", "unsupported", "unsupported"],
   );
   assert.match(r[2].detail, /express/);
+});
+test("distinguishes unsupported native runners from missing local modules", async () => {
+  const data = await local({
+    "a.test.js": "const engine=await loadEngine()",
+    "b.test.js": 'require("./oops")',
+    "c.test.js":
+      'async function deferred(){await Promise.resolve()} test("sync",()=>expect(true).toBe(true))',
+  });
+  const r = await runTests(data, inspect(data));
+  assert.deepEqual(
+    r.map((x) => x.status),
+    ["unsupported", "error", "pass"],
+  );
+  assert.match(r[0].detail, /Top-level await/);
+  assert.match(r[1].detail, /oops/);
 });
 test("runaway suite is interrupted", async () => {
   const data = await local({ "loop.test.js": "while(true){}" });

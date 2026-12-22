@@ -9,19 +9,31 @@ function harness(records, entry, probe) {
     cache = new Map(),
     groups = [],
     rows = [];
+  function unsupported(message) {
+    const err = new Error(message);
+    err.name = "UnsupportedCase";
+    throw err;
+  }
+  function statusOf(e) {
+    return e?.name === "UnsupportedCase"
+      ? "unsupported"
+      : e?.name === "AssertionError"
+        ? "fail"
+        : "error";
+  }
   function describe(name, f) {
     groups.push(String(name));
     try {
       const r = f();
       if (r?.then)
-        throw Error("Asynchronous suites require the original test runner");
+        unsupported("Asynchronous suites require the original test runner");
     } finally {
       groups.pop();
     }
   }
   function test(name, f) {
     if (typeof f !== "function" || f.length || arguments.length !== 2)
-      throw Error("Only synchronous two-argument tests are supported");
+      unsupported("Only synchronous two-argument tests are supported");
     let status = "pass",
       detail = "";
     try {
@@ -31,7 +43,7 @@ function harness(records, entry, probe) {
         detail = "Async test requires the original test runner";
       }
     } catch (e) {
-      status = e?.name === "AssertionError" ? "fail" : "error";
+      status = statusOf(e);
       detail = String(e?.message || e).slice(0, 300);
     }
     if (rows.length >= 500) throw Error("More than 500 cases in one suite");
@@ -135,6 +147,10 @@ function harness(records, entry, probe) {
     if (cache.has(file)) return cache.get(file).exports;
     const rec = modules.get(file);
     if (!rec) throw Error("Module unavailable in isolated test · " + file);
+    if (rec.asyncModule)
+      unsupported(
+        "Top-level await in " + file + " requires the original test runner.",
+      );
     const mod = { exports: {} };
     cache.set(file, mod);
     function require(spec) {
@@ -142,8 +158,14 @@ function harness(records, entry, probe) {
       if (["assert/strict", "node:assert/strict"].includes(spec)) return strict;
       if (spec === "node:test") return test;
       if (["vitest", "@jest/globals", "mocha"].includes(spec)) return runner;
-      if (!Object.hasOwn(rec.refs, spec))
-        throw Error("Dependency unavailable in isolated test · " + spec);
+      if (!Object.hasOwn(rec.refs, spec)) {
+        if (spec.startsWith(".")) throw Error("Missing local module · " + spec);
+        unsupported(
+          "Use the project’s own test runner for " +
+            spec +
+            ". This dependency is unavailable in the browser.",
+        );
+      }
       return load(rec.refs[spec]);
     }
     if (rec.json) mod.exports = JSON.parse(rec.source);
@@ -193,7 +215,7 @@ function harness(records, entry, probe) {
   } catch (e) {
     rows.push({
       name: "Load suite",
-      status: e?.name === "AssertionError" ? "fail" : "error",
+      status: statusOf(e),
       detail: String(e?.message || e).slice(0, 300),
     });
   }
@@ -249,6 +271,7 @@ export async function runTests(
           }
           compiled.set(file, {
             refs: checks.links.get(file),
+            asyncModule: checks.asyncModules.has(file),
             source,
             json: file.endsWith(".json"),
           });

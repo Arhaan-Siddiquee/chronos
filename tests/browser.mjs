@@ -43,6 +43,17 @@ try {
     await button("Run retry check").click();
     await tab.getByText(/PASS · State was unchanged/).waitFor();
     await button("New import").click();
+    await button("Files").click();
+    await tab
+      .getByLabel("Project source")
+      .setInputFiles(
+        ["checkout.ts", "checkout.test.ts", "money.ts", "package.json"].map(
+          (x) => "examples/checkout/" + x,
+        ),
+      );
+    await button("Run tests").click();
+    await tab.getByText(/2 passed · 1 failed/).waitFor();
+    await button("New import").click();
     await button("Folder").click();
     await tab.getByLabel("Project source").setInputFiles("examples/checkout");
     await button("Run tests").click();

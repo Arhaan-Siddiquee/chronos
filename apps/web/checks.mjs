@@ -58,6 +58,7 @@ export function inspect(data, progress = () => {}) {
     scenarios = [],
     tools = new Set(),
     frequencies = new Map(),
+    asyncModules = new Set(),
     links = new Map();
   let imports = 0,
     flagged = 0,
@@ -143,7 +144,22 @@ export function inspect(data, progress = () => {}) {
                 "Parser could not match this syntax. Check the compiler for confirmation.",
                 line(n.from),
               );
-            if (!script.test(path) || n.name !== "String") return;
+            if (!script.test(path)) return;
+            if (n.name === "AwaitExpression") {
+              let parent = n.node.parent;
+              while (
+                parent &&
+                ![
+                  "FunctionDeclaration",
+                  "FunctionExpression",
+                  "ArrowFunction",
+                  "MethodDeclaration",
+                ].includes(parent.name)
+              )
+                parent = parent.parent;
+              if (!parent) asyncModules.add(path);
+            }
+            if (n.name !== "String") return;
             const parent = n.node.parent;
             const req =
               parent?.name === "ArgList" &&
@@ -203,5 +219,5 @@ export function inspect(data, progress = () => {}) {
     suites,
     scenarios,
   };
-  return { report, links };
+  return { report, links, asyncModules };
 }
