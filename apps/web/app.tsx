@@ -58,6 +58,7 @@ import {
 } from "lucide-react";
 import {
   native,
+  clearSession,
   invoke,
   options,
   prefs,
@@ -261,7 +262,9 @@ function App() {
         notify(result.reason + " · export, reduce duration or use Desktop");
       if (!params.preview) {
         const entry = {
-          ...item,
+          name: data.name,
+          config: data.config,
+          marks: item.marks || [],
           progress: 0,
           dest,
           elapsed,
@@ -348,6 +351,15 @@ function App() {
         play: page() === "home" || !old,
       });
       loaded(true);
+      const pick = sessionStorage.getItem("example");
+      if (!native && pick && page() === "lab") {
+        sessionStorage.removeItem("example");
+        if (list[Number(pick)])
+          await launch(list[Number(pick)], "local", {
+            play: true,
+            page: "lab",
+          });
+      }
       if (native) {
         native.event.listen("incoming", (e: any) =>
           safe(() => incoming(e.payload)),
@@ -2892,8 +2904,12 @@ function Account({ session, login, trace, safe, open, notify }: any) {
                   try {
                     await remote("/v1/logout", {});
                   } finally {
-                    sessionStorage.removeItem("session");
-                    sessionStorage.removeItem("email");
+                    clearSession();
+                    if (!native) {
+                      cancel();
+                      window.dispatchEvent(new Event("signedout"));
+                      return;
+                    }
                     login("");
                     code("");
                     items([]);
@@ -2931,6 +2947,26 @@ function Account({ session, login, trace, safe, open, notify }: any) {
 }
 
 const guide = [
+  [
+    "What can I upload?",
+    "Use Projects → Import or drop a .chronos file or JSON into the signed-in workspace. The file describes replicas, a seed, starting balances and timed operations. Import runs a local replay. Select Cloud · Render and Run to send only the configuration to the API. Source archives, GitHub URLs, credentials and executables are unsupported. Use synthetic data.",
+    2,
+  ],
+  [
+    "Model your own workload",
+    "Download the example. Change initial.balance, then change the two T2 debit amounts together. Both attempts must use the same ID and payload. In Builder, edit the JSON or adjust the timing visually. Operations are put, add, get and cas. Set bug to none to check the normal implementation. Save → Export .chronos keeps a portable replay.",
+    2,
+  ],
+  [
+    "Test custom Rust logic",
+    "For code you own, adapt a local Rust module to the Replica, StableStore and Transport traits. Implement an Invariant to check the rule that matters to your application. The ledger example runs with cargo run --release -p chronos-engine --example ledger. Repository access is required. The web lab executes the built-in Raft model only.",
+    2,
+  ],
+  [
+    "Accounts and private projects",
+    "Use Register with an email and a password of 12–128 bytes. Keep the one-time recovery code somewhere private. Sessions last up to 24 hours. Save locally keeps a browser copy on this device. Account → Save to cloud stores the current inputs and cursor. A matching title updates that cloud copy. Sign out on shared computers.",
+    1,
+  ],
   [
     "First experiment",
     "Open Leader crash. Node 3 wins the first vote for seed 42. At 585 ms the scheduler crashes the current leader. Press Space to pause. Use ← and → to walk one event at a time. Click an event to inspect the message, state changes and scheduling chain. Press B to bookmark, F for fullscreen.",
@@ -2977,11 +3013,12 @@ const guide = [
     4,
   ],
 ];
-function Docs({ demo, demos }: any) {
+function Docs({ demo, demos, locked = false }: any) {
   const [q, set] = use("");
   return (
     <div className="section docs">
       <Title label="Field guide">Documentation</Title>
+      <Resources />
       <input
         type="search"
         placeholder="Search guides, checks, commands…"
@@ -2994,8 +3031,12 @@ function Docs({ demo, demos }: any) {
           <details key={title} open={!!q || i === 0}>
             <summary>{title}</summary>
             <p>{body}</p>
-            <Btn icon={Play} disabled={!demos.length} onClick={() => demo(i)}>
-              Run example
+            <Btn
+              icon={Play}
+              disabled={!locked && !demos.length}
+              onClick={() => demo(i)}
+            >
+              {locked ? "Sign in to run" : "Run example"}
             </Btn>
           </details>
         ))}
@@ -3080,4 +3121,445 @@ function DownloadPage() {
     </div>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+
+function Resources() {
+  return (
+    <div className="actions resources">
+      <a
+        className="btn"
+        href="./CHRONOS-Quickstart.pdf"
+        target="_blank"
+        rel="noreferrer"
+      >
+        <BookOpen size={16} />
+        One-page guide
+      </a>
+      <a className="btn" href="./duplicate-debit.chronos" download>
+        <Download size={16} />
+        Example project
+      </a>
+    </div>
+  );
+}
+function Preview() {
+  const [record, set] = use<any>(),
+    [cursor, tick] = use(42),
+    [playing, play] = use(options.motion),
+    [failed, fail] = use(false);
+  effect(() => {
+    fetch("./preview.json")
+      .then((r) => r.json())
+      .then(set)
+      .catch(() => fail(true));
+  }, []);
+  const frame = useMemo(
+    () => record && states(record.config, record.events),
+    [record],
+  );
+  effect(() => {
+    if (!record || !playing) return;
+    const timer = setInterval(
+      () => tick((i) => (i + 1) % record.events.length),
+      48,
+    );
+    return () => clearInterval(timer);
+  }, [playing, record]);
+  if (!record)
+    return (
+      <div className="stage loading">
+        {failed
+          ? "Preview unavailable. Open the guide below."
+          : "Loading recorded trace…"}
+      </div>
+    );
+  const events = record.events,
+    e = events[cursor - 1];
+  return (
+    <div className="stage">
+      <div className="strip">
+        <span>
+          <i /> TRACE REPLAY &nbsp; / &nbsp; RAFT
+        </span>
+        <span>SEED {record.config.seed}</span>
+      </div>
+      <div inert>
+        <Network
+          nodes={frame(cursor)}
+          events={events.slice(Math.max(0, cursor - 9), cursor)}
+          select={() => {}}
+        />
+      </div>
+      <div className="strip stagefoot">
+        <Btn
+          className="bare"
+          title={playing ? "Pause replay" : "Play replay"}
+          icon={playing ? Pause : Play}
+          onClick={() => play(!playing)}
+        />
+        <span>{e?.at ?? 0} ms</span>
+        <span className="ellipsis">
+          {e ? "N" + e.to + " " + e.label : "Boot cluster"}
+        </span>
+        <span>
+          {cursor} / {events.length}
+        </span>
+      </div>
+    </div>
+  );
+}
+function Landing({ enter }: any) {
+  return (
+    <div className="landing">
+      <section className="hero">
+        <div className="copy">
+          <div className="over">
+            <i /> Distributed systems lab
+          </div>
+          <h1>
+            Break the cluster.
+            <br />
+            <em>Replay the failure.</em>
+          </h1>
+          <p>
+            What happens if a server crashes during a payment? Watch five
+            replicas elect a new leader, then test your own sequence of
+            transactions and failures.
+          </p>
+          <div className="actions">
+            <Btn className="primary big" onClick={enter}>
+              <Play size={16} fill="currentColor" />
+              Open lab
+            </Btn>
+            <a href="#docs" className="btn big">
+              <BookOpen size={17} />
+              Read the docs
+            </a>
+          </div>
+          <div className="hint">
+            <Check size={14} /> Sign in to experiment <span /> Offline on
+            Windows
+          </div>
+        </div>
+        <Preview />
+      </section>
+      <section className="band">
+        <div>
+          <span>01</span>
+          <h3>Describe a transaction</h3>
+          <p>
+            Give a debit an ID and send it twice. A retry should affect the
+            balance once.
+          </p>
+        </div>
+        <div>
+          <span>02</span>
+          <h3>Make the failure repeatable</h3>
+          <p>
+            Choose a seed and schedule a crash. The same inputs reproduce the
+            same message order.
+          </p>
+        </div>
+        <div>
+          <span>03</span>
+          <h3>Find the first bad event</h3>
+          <p>
+            Rewind the trace, inspect each replica and compare the result with
+            the corrected implementation.
+          </p>
+        </div>
+      </section>
+      <section className="section introdocs">
+        <Title
+          label="Documentation"
+          right={
+            <a className="btn" href="#docs">
+              All guides <ArrowRight size={16} />
+            </a>
+          }
+        >
+          Test a project
+        </Title>
+        <p>
+          CHRONOS runs a model of a replicated key-value store. Import a JSON or
+          .chronos scenario describing your workload. For custom Rust code, use
+          the local SDK. The web lab cannot run a repository, ZIP or live
+          service.
+        </p>
+        <Resources />
+        <ol className="howto">
+          <li>
+            <b>Import the example</b>
+            <span>
+              Sign in, open Projects → Import and select the example file. It
+              replays in your browser.
+            </span>
+          </li>
+          <li>
+            <b>Inspect event 145</b>
+            <span>
+              Open Verification. At 761 ms, the faulty model applies debit T2 a
+              second time. Try Minimize failure.
+            </span>
+          </li>
+          <li>
+            <b>Compare and adapt</b>
+            <span>
+              Select Compare corrected. In Builder, edit the balance, timing or
+              faults. Use Save → Export .chronos to share the test.
+            </span>
+          </li>
+        </ol>
+      </section>
+    </div>
+  );
+}
+function SignIn({ accept }: any) {
+  const [mode, set] = use("login"),
+    [pending, wait] = use(false),
+    [message, msg] = use(""),
+    [issued, code] = use<any>();
+  async function submit(e: any) {
+    e.preventDefault();
+    if (pending) return;
+    const data = Object.fromEntries(new FormData(e.currentTarget));
+    wait(true);
+    msg("");
+    try {
+      const a = await remote("/v1/auth/" + mode, data, undefined, 100000);
+      if (a.recovery) code(a);
+      else await accept(a);
+    } catch (e) {
+      msg(error(e));
+    } finally {
+      wait(false);
+    }
+  }
+  return (
+    <section className="section gate">
+      <div className="over">
+        <i /> Private workspace
+      </div>
+      <h2>
+        {issued
+          ? "Keep your recovery code"
+          : mode === "register"
+            ? "Create your account"
+            : mode === "recover"
+              ? "Reset your password"
+              : "Sign in to CHRONOS"}
+      </h2>
+      {issued ? (
+        <>
+          <p>
+            This code resets your password once. Store it privately before
+            continuing.
+          </p>
+          <pre>{issued.recovery}</pre>
+          <Btn className="primary" onClick={() => accept(issued)}>
+            Continue to lab
+          </Btn>
+        </>
+      ) : (
+        <form className="login" onSubmit={submit}>
+          <div className="switch">
+            {["login", "register", "recover"].map((k, i) => (
+              <button
+                type="button"
+                key={k}
+                disabled={pending}
+                className={k === mode ? "active" : ""}
+                onClick={() => {
+                  set(k);
+                  msg("");
+                }}
+              >
+                {["Sign in", "Register", "Recover"][i]}
+              </button>
+            ))}
+          </div>
+          <label>
+            Email
+            <input type="email" name="email" required autoComplete="email" />
+          </label>
+          {mode === "recover" && (
+            <label>
+              One-time recovery code
+              <input name="recovery" required />
+            </label>
+          )}
+          <label>
+            {mode === "recover" ? "New password" : "Password"}
+            <input
+              type="password"
+              name="password"
+              autoComplete={
+                mode === "login" ? "current-password" : "new-password"
+              }
+              minLength={12}
+              maxLength={128}
+              required
+            />
+          </label>
+          <p>
+            Use 12–128 bytes. Keep your recovery code safe. There is no email
+            reset.
+          </p>
+          <Btn className="primary" disabled={pending}>
+            {pending
+              ? "Connecting…"
+              : mode === "login"
+                ? "Sign in to lab"
+                : mode === "register"
+                  ? "Create account"
+                  : "Reset password"}
+          </Btn>
+          {pending && (
+            <p role="status">The cloud service can take a minute to wake up.</p>
+          )}
+          {message && <p role="alert">{message}</p>}
+        </form>
+      )}
+    </section>
+  );
+}
+function Gateway() {
+  const [route, routeSet] = use(page),
+    [verified, verify] = use(""),
+    [retry, refresh] = use(0),
+    [message, msg] = use(""),
+    [menu, toggle] = use(false),
+    [theme, themeSet] = use(options.theme);
+  const external = ["home", "docs", "download"].includes(route);
+  const token = sessionStorage.getItem("session");
+  function signOut() {
+    clearSession();
+    cancel();
+    verify("");
+    msg("");
+    refresh((i) => i + 1);
+  }
+  effect(() => {
+    function change() {
+      routeSet(page());
+      toggle(false);
+      window.scrollTo(0, 0);
+    }
+    addEventListener("hashchange", change);
+    addEventListener("signedout", signOut);
+    return () => {
+      removeEventListener("hashchange", change);
+      removeEventListener("signedout", signOut);
+    };
+  }, []);
+  effect(() => {
+    document.documentElement.dataset.theme = theme;
+    prefs({ theme });
+  }, [theme]);
+  effect(() => {
+    if (external || !token) return;
+    let alive = true;
+    async function check() {
+      try {
+        const a = await remote("/v1/session", undefined, undefined, 90000);
+        if (alive && sessionStorage.getItem("session") === token) {
+          sessionStorage.setItem("uid", String(a.id));
+          sessionStorage.setItem("email", a.email);
+          verify(token!);
+          msg("");
+        }
+      } catch (e) {
+        if (alive) {
+          verify("");
+          msg(error(e));
+        }
+      }
+    }
+    check();
+    const t = setInterval(check, 300000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [external, token, retry]);
+  function accept(a: any) {
+    sessionStorage.setItem("session", a.token);
+    msg("");
+    refresh((i) => i + 1);
+  }
+  if (!external && token && verified === token) return <App key={verified} />;
+  const enter = () => go("lab");
+  return (
+    <>
+      <nav>
+        <Brand />
+        <div className={"links " + (menu ? "shown" : "")}>
+          <a href="#docs">Documentation</a>
+          <a href="#download">Desktop</a>
+          <a href="./CHRONOS-Quickstart.pdf" target="_blank" rel="noreferrer">
+            PDF guide <ArrowUpRight size={14} />
+          </a>
+        </div>
+        <div className="actions">
+          <Btn
+            className="bare"
+            title="Toggle theme"
+            icon={theme === "dark" ? Sun : Moon}
+            onClick={() => themeSet(theme === "dark" ? "light" : "dark")}
+          />
+          <Btn className="primary" onClick={enter}>
+            {token ? "Open lab" : "Sign in"}
+            <ArrowUpRight size={16} />
+          </Btn>
+          <Btn
+            className="mobile"
+            icon={Menu}
+            title="Menu"
+            onClick={() => toggle(!menu)}
+          />
+        </div>
+      </nav>
+      {route === "home" ? (
+        <Landing enter={enter} />
+      ) : route === "docs" ? (
+        <Docs
+          locked={!token}
+          demos={[1]}
+          demo={(i: number) => {
+            sessionStorage.setItem("example", String(i));
+            enter();
+          }}
+        />
+      ) : route === "download" ? (
+        <DownloadPage />
+      ) : token ? (
+        <section className="section gate">
+          <h2>{message ? "Session check failed" : "Checking session…"}</h2>
+          <p>{message || "Allow a minute for the cloud service to start."}</p>
+          {message && (
+            <Btn
+              onClick={() => {
+                msg("");
+                refresh((i) => i + 1);
+              }}
+            >
+              Retry
+            </Btn>
+          )}
+          <Btn onClick={signOut}>Back to sign in</Btn>
+        </section>
+      ) : (
+        <SignIn accept={accept} />
+      )}
+      <footer>
+        <Brand />
+        <span>Engine v{version}</span>
+        <a href="#docs">Documentation</a>
+        <a href="#download">Windows</a>
+        <a href={repo}>Private repository ↗</a>
+      </footer>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(
+  native ? <App /> : <Gateway />,
+);

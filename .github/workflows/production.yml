@@ -1,0 +1,36 @@
+name: Production deployment
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  deployments: write
+concurrency:
+  group: chronos-production
+  cancel-in-progress: true
+jobs:
+  production:
+    name: Verify Render deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: production
+      url: https://chronos-raft-lab.onrender.com
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Wait for the revision built from main
+        run: |
+          set -eu
+          for i in {1..75}; do
+            if [ "$(curl --max-time 8 -fsS "https://chronos-raft-lab.onrender.com/revision.txt?sha=$GITHUB_SHA&n=$i")" = "$GITHUB_SHA" ]; then
+              echo "Verified live commit $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1
+      - name: Check live assets and authorization
+        run: python3 tests/production.py

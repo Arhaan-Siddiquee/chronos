@@ -1,0 +1,106 @@
+{
+  "format": "chronos/1",
+  "engine": "0.1.0",
+  "progress": 145,
+  "config": {
+    "actions": [
+      {
+        "at": 430,
+        "expect": 0,
+        "id": "T1",
+        "key": "balance",
+        "node": 0,
+        "op": "add",
+        "peer": 0,
+        "value": 25
+      },
+      {
+        "at": 580,
+        "expect": 0,
+        "id": "T2",
+        "key": "balance",
+        "node": 0,
+        "op": "add",
+        "peer": 0,
+        "value": -10
+      },
+      {
+        "at": 740,
+        "expect": 0,
+        "id": "T2",
+        "key": "balance",
+        "node": 0,
+        "op": "add",
+        "peer": 0,
+        "value": -10
+      },
+      {
+        "at": 860,
+        "expect": 0,
+        "id": "T3",
+        "key": "balance",
+        "node": 0,
+        "op": "get",
+        "peer": 0,
+        "value": 0
+      },
+      {
+        "at": 1190,
+        "expect": 0,
+        "id": "T4",
+        "key": "balance",
+        "node": 0,
+        "op": "put",
+        "peer": 0,
+        "value": 82
+      },
+      {
+        "at": 1200,
+        "expect": 0,
+        "id": "",
+        "key": "",
+        "node": 2,
+        "op": "delay",
+        "peer": 0,
+        "value": 20
+      },
+      {
+        "at": 1500,
+        "expect": 0,
+        "id": "T5",
+        "key": "balance",
+        "node": 0,
+        "op": "add",
+        "peer": 0,
+        "value": 5
+      },
+      {
+        "at": 1840,
+        "expect": 0,
+        "id": "T6",
+        "key": "balance",
+        "node": 0,
+        "op": "get",
+        "peer": 0,
+        "value": 0
+      }
+    ],
+    "bug": "retry",
+    "convergence": 450,
+    "duration": 2600,
+    "election": 190,
+    "heartbeat": 65,
+    "initial": {
+      "balance": 100
+    },
+    "jitter": 5,
+    "latency": 8,
+    "links": [],
+    "loss": 0,
+    "nodes": 5,
+    "order": "fifo",
+    "seed": 42,
+    "snapshot": 8
+  },
+  "name": "Duplicate debit"
+}

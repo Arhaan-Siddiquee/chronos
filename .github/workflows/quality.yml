@@ -43,7 +43,7 @@ jobs:
           cargo test --locked --release -p chronos-engine
           cargo run --locked --release -p chronos-engine --example ledger
           cargo build --locked --release -p chronos
-          npm run build
+          CHRONOS_API=http://127.0.0.1:18547 npm run build
           npm test
       - name: Check PostgreSQL authorization and persistence
         env:
@@ -54,8 +54,13 @@ jobs:
       - name: Browser journeys
         env:
           SITE_URL: http://localhost:4100/
+          DATABASE_URL: postgres://postgres:isolated_test_database@localhost:5432/chronos_test
+          PORT: 18547
+          ORIGINS: http://localhost:4100
         run: |
           npx playwright install --with-deps chromium
+          target/debug/chronos-api &
           python3 -m http.server 4100 --bind 127.0.0.1 --directory dist &
+          curl --retry 6 --retry-connrefused -fsS http://localhost:4100/ > /dev/null
           node tests/browser.mjs
 

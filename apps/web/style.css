@@ -1376,3 +1376,83 @@ label input {
     scroll-behavior: auto !important;
   }
 }
+.stage > div[inert] {
+  display: contents;
+}
+.resources {
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 22px 0;
+}
+.introdocs > p {
+  max-width: 760px;
+  line-height: 1.7;
+}
+.howto {
+  padding: 0;
+  list-style: none;
+  counter-reset: guide;
+}
+.howto li {
+  display: grid;
+  grid-template-columns: 36px minmax(155px, 1fr) 3fr;
+  gap: 18px;
+  padding: 22px 0;
+  border-top: 1px solid var(--line);
+  line-height: 1.6;
+}
+.howto li:before {
+  counter-increment: guide;
+  content: "0" counter(guide);
+  font: 14px Mono;
+  color: var(--mint);
+  padding-top: 4px;
+}
+.howto span,
+.gate p {
+  color: var(--muted);
+}
+.section.gate {
+  max-width: 530px;
+  min-height: 65vh;
+  margin: 6vh auto;
+  padding: 28px;
+}
+.gate h2 {
+  font: 700 clamp(28px, 4vw, 39px)/1.1 Grotesk;
+  margin: 20px 0 30px;
+}
+.gate p {
+  margin: 15px 0;
+  line-height: 1.65;
+}
+.gate pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.gate [role="alert"] {
+  color: var(--red);
+}
+.gate label {
+  display: grid;
+  gap: 7px;
+  margin: 20px 0;
+}
+.gate input {
+  width: 100%;
+}
+.gate .primary {
+  width: 100%;
+}
+@media (max-width: 620px) {
+  .howto li {
+    grid-template-columns: 30px 1fr;
+    gap: 9px;
+  }
+  .howto span {
+    grid-column: 2;
+  }
+  .gate .switch {
+    flex-wrap: wrap;
+  }
+}

@@ -1,7 +1,11 @@
 export const native = (window as any).__TAURI__;
 export const invoke = native?.core.invoke;
 export const site = "https://chronos-raft-lab.divinejelly32768.chatgpt.site";
-export const api = "https://chronos-raft-api.onrender.com";
+export const api =
+  typeof CHRONOS_API === "string"
+    ? CHRONOS_API
+    : "https://chronos-raft-api.onrender.com";
+declare const CHRONOS_API: string;
 export const version = "0.1.0";
 export const defaults = {
   profile: "Balanced",
@@ -82,6 +86,12 @@ export async function remote(
     body: data ? JSON.stringify(data) : undefined,
     signal: AbortSignal.timeout(timeout),
   });
+  if (!native && r.status === 401 && token && !path.includes("/auth/")) {
+    clearSession();
+    window.dispatchEvent(new Event("signedout"));
+  }
+  if (r.status === 502 || r.status === 504)
+    throw Error("Cloud service is starting. Retry in a few seconds.");
   const body = await r.text();
   let v;
   try {
@@ -96,7 +106,10 @@ async function record(key: string, body?: string) {
   if (native)
     return invoke("store", { key, body: body ?? null, quota: options.quota });
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const o = indexedDB.open("chronos", 1);
+    const o = indexedDB.open(
+      "chronos-user-" + sessionStorage.getItem("uid"),
+      1,
+    );
     o.onupgradeneeded = () => o.result.createObjectStore("data");
     o.onsuccess = () => resolve(o.result);
     o.onerror = () => reject(o.error);
@@ -225,4 +238,8 @@ export function states(c: any, events: any[]) {
     for (let j = k * 128; j < i; j++) patch(a, events[j]);
     return a;
   };
+}
+
+export function clearSession() {
+  for (const k of ["session", "email", "uid"]) sessionStorage.removeItem(k);
 }

@@ -1,3 +1,5 @@
+import { loadEngine } from "../apps/web/engine.mjs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 import { mkdirSync, copyFileSync, rmSync, existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -31,6 +33,29 @@ copyFileSync(
   "target/wasm32-unknown-unknown/release/chronos_engine.wasm",
   "dist/engine.wasm",
 );
+const simulate = await loadEngine(readFileSync("dist/engine.wasm"));
+const { config } = simulate({ mode: "examples" })[0];
+const { events } = simulate({ config });
+writeFileSync(
+  "dist/preview.json",
+  JSON.stringify({
+    config,
+    events: events.map(({ from, to, at, label, clock, state }) => ({
+      from,
+      to,
+      at,
+      label,
+      clock,
+      state,
+    })),
+  }),
+);
+for (const [file, out] of [
+  ["examples/duplicate-debit.chronos", "duplicate-debit.chronos"],
+  ["docs/CHRONOS-Quickstart.pdf", "CHRONOS-Quickstart.pdf"],
+  ["infrastructure/release.json", "release.json"],
+])
+  copyFileSync(file, "dist/" + out);
 await build({
   entryPoints: ["apps/web/app.tsx", "apps/web/worker.ts"],
   outdir: "dist",
@@ -41,5 +66,10 @@ await build({
   loader: { ".woff2": "file" },
   assetNames: "fonts/[name]",
   jsx: "automatic",
-  define: { "process.env.NODE_ENV": '"production"' },
+  define: {
+    CHRONOS_API: JSON.stringify(
+      process.env.CHRONOS_API || "https://chronos-raft-api.onrender.com",
+    ),
+    "process.env.NODE_ENV": '"production"',
+  },
 });

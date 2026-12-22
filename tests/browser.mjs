@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const browser = await chromium.launch();
@@ -11,21 +12,33 @@ try {
     tab.on("pageerror", (e) => errors.push(e.message));
     const button = (name) => tab.getByRole("button", { name, exact: true });
     const link = (name) => tab.getByRole("link", { name, exact: true });
-    await tab.goto(
-      process.env.SITE_URL ||
-        "https://chronos-raft-lab.divinejelly32768.chatgpt.site/",
-    );
-    await button("Crash leader").waitFor();
-    await button("Open playground").click();
+    if (process.env.SITE_URL !== "http://localhost:4100/")
+      throw Error("Use isolated local test service");
+    await tab.goto(process.env.SITE_URL);
+    await tab.getByText(/TRACE REPLAY/).waitFor();
+    assert.equal(await button("Crash leader").count(), 0);
+    await button("Open lab").click();
+    await button("Register").click();
+    await tab.getByLabel("Email").fill(randomUUID() + "@example.test");
+    await tab.getByLabel("Password", { exact: true }).fill(randomUUID());
+    await button("Create account").click();
+    await button("Continue to lab").click();
+    await tab.getByRole("combobox", { name: "Scenario" }).waitFor();
     await button("End").click();
     await button("Previous event").click();
     assert.equal(
       await tab.getByRole("spinbutton", { name: "Go to event" }).inputValue(),
       "449",
     );
+    await link("Projects").click();
     await tab
-      .getByRole("combobox", { name: "Scenario" })
-      .selectOption({ label: "03 · Duplicate debit" });
+      .locator('input[type="file"]')
+      .setInputFiles("examples/duplicate-debit.chronos");
+    await tab.getByRole("spinbutton", { name: "Go to event" }).waitFor();
+    assert.equal(
+      await tab.getByRole("spinbutton", { name: "Go to event" }).inputValue(),
+      "145",
+    );
     await tab
       .getByText("Bug · retry", { exact: true })
       .waitFor({ state: "attached" });
@@ -41,6 +54,12 @@ try {
     await link("Projects").click();
     await button("Saved").click();
     await tab.getByRole("button", { name: /01 Corrected/ }).waitFor();
+    await link("Account").click();
+    await button("Sign out").click();
+    await button("Sign in to lab").waitFor();
+    await tab.goto(process.env.SITE_URL + "#builder");
+    await button("Sign in to lab").waitFor();
+    assert.equal(await button("Run").count(), 0);
     assert.deepEqual(errors, []);
     console.log("PASS web", viewport);
     await tab.close();
