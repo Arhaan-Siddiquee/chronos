@@ -20,12 +20,16 @@ def stop():
  server.terminate();server.wait()
 def tests():
  config=json.loads(subprocess.check_output(['target/release/chronos','examples']))[2]['config']
- assert call('/v1/run',config)['issues']
- assert b'event: trace' in call('/v1/stream',config)
- call('/v1/run',dict(config,nodes=25),expected=413)
- call('/v1/run',dict(config,nodes=1),expected=422)
+ call('/v1/run',config,expected=401)
+ call('/v1/stream',config,expected=401)
+ call('/v1/session',expected=401)
  body=dict(email=uuid.uuid4().hex+'@example.test',password=uuid.uuid4().hex)
  a=call('/v1/auth/register',body);b=call('/v1/auth/register',dict(body,email='b'+body['email']))
+ assert call('/v1/session',token=a['token'])['email']==body['email']
+ assert call('/v1/run',config,a['token'])['issues']
+ assert b'event: trace' in call('/v1/stream',config,a['token'])
+ call('/v1/run',dict(config,nodes=25),a['token'],expected=413)
+ call('/v1/run',dict(config,nodes=1),a['token'],expected=422)
  call('/v1/auth/login',dict(body,password=uuid.uuid4().hex),expected=401)
  call('/v1/auth/login',body)
  call('/v1/projects',expected=401)
@@ -52,7 +56,7 @@ def tests():
  call('/v1/projects',token=a['token'],expected=401)
  call('/v1/logout',{},user['token'])
  call('/v1/projects',token=user['token'],expected=401)
- print('PASS: guest execution, streaming, quotas, auth, recovery, revocation, ownership, single-use transfer, campaign archives and restart persistence')
+ print('PASS: anonymous refusal, authenticated execution, streaming, quotas, auth, recovery, revocation, ownership, single-use transfer, campaign archives and restart persistence')
 start()
 try:tests()
 finally:stop()

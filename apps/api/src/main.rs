@@ -174,7 +174,8 @@ async fn account(State(s): State<App>, Path(mode): Path<String>, Json(a): Json<A
         let engine = Argon2::default();
         if login {
             if let Some(ref data) = encoded {
-                if let Ok(p) = PasswordHash::new(data) {
+                let p = PasswordHash::new(data).ok()?;
+                {
                     return engine
                         .verify_password(a.password.as_bytes(), &p)
                         .ok()
@@ -212,6 +213,14 @@ async fn account(State(s): State<App>, Path(mode): Path<String>, Json(a): Json<A
     Ok(Json(
         json!({"token":session,"email":email,"recovery":(!login).then_some(recovery)}),
     ))
+}
+async fn session(State(s): State<App>, h: HeaderMap) -> Reply {
+    let uid = user(&s, &h).await?;
+    let email: String = sqlx::query_scalar("select email from users where id=$1")
+        .bind(uid)
+        .fetch_one(db(&s)?)
+        .await?;
+    Ok(Json(json!({"email":email, "id":uid})))
 }
 async fn logout(State(s): State<App>, h: HeaderMap) -> Reply {
     sqlx::query("delete from sessions where token=$1")
@@ -331,10 +340,16 @@ async fn compute(s: App, c: Config) -> Result<Report> {
     .map_err(|_| busy())?
     .map_err(|e: String| Error(422, e))
 }
-async fn run(State(s): State<App>, Json(c): Json<Config>) -> Result<Json<Report>> {
+async fn run(State(s): State<App>, h: HeaderMap, Json(c): Json<Config>) -> Result<Json<Report>> {
+    user(&s, &h).await?;
     Ok(Json(compute(s, c).await?))
 }
-async fn stream(State(s): State<App>, Json(c): Json<Config>) -> Result<impl IntoResponse> {
+async fn stream(
+    State(s): State<App>,
+    h: HeaderMap,
+    Json(c): Json<Config>,
+) -> Result<impl IntoResponse> {
+    user(&s, &h).await?;
     capacity(&s, &c)?;
     let permit = s.slots.clone().try_acquire_owned().map_err(|_| busy())?;
     let (tx, rx) =
@@ -424,7 +439,7 @@ async fn main() {
         ms: setting("MAX_MS", 2500) as u64,
         bytes: setting("TRACE_MIB", 48) << 20,
     });
-    let origins=env::var("ORIGINS").unwrap_or_else(|_|"https://chronos-raft-lab.divinejelly32768.chatgpt.site,http://tauri.localhost,https://tauri.localhost,tauri://localhost".into());
+    let origins=env::var("ORIGINS").unwrap_or_else(|_|"https://chronos-raft-lab.onrender.com,https://chronos-raft-lab.divinejelly32768.chatgpt.site,http://tauri.localhost,https://tauri.localhost,tauri://localhost".into());
     let cors = CorsLayer::new()
         .allow_origin(
             origins
@@ -440,6 +455,7 @@ async fn main() {
         ]);
     let api = Router::new()
         .route("/auth/{mode}", post(account))
+        .route("/session", get(session))
         .route("/logout", post(logout))
         .route("/admin", get(admin))
         .route("/projects", post(save).get(list))
